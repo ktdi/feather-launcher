@@ -81,26 +81,19 @@ class WallpaperActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        @Suppress("DEPRECATION")
-        window.setDecorFitsSystemWindows(false)
+        WindowHelper.setDecorFitsSystemWindows(window, false)
         val prefs = Prefs(this)
         palette = Palette.from(this, prefs.colorStyle, prefs.themeMode, prefs.accentColor)
         root = FrameLayout(this).apply { setBackgroundColor(palette.surface) }
         overlays = Overlays(root) { palette }
         setContentView(root)
-        window.insetsController?.setSystemBarsAppearance(
-            if (palette.dark) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
-        )
-        root.setOnApplyWindowInsetsListener { _, windowInsets ->
-            val bars = windowInsets.getInsets(WindowInsets.Type.systemBars())
-            val next = Rect(bars.left, bars.top, bars.right, bars.bottom)
-            if (next != insets) {
-                insets = next
+        WindowHelper.setLightSystemBars(window, !palette.dark, false)
+        WindowHelper.setOnApplyInsets(root) { bars, _ ->
+            if (bars != insets) {
+                insets = bars
                 overlays.insets = insets
                 build()
             }
-            windowInsets
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         root.viewTreeObserver.addOnScrollChangedListener { loadNearby() }
@@ -530,7 +523,7 @@ class WallpaperActivity : Activity() {
      * the phone's file picker, which works the same way.
      */
     private fun photoPicker(many: Boolean): Intent =
-        if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.R) >= 2) {
+        if (PickerHelper.hasPhotoPicker()) {
             Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*").apply {
                 if (many) putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit())
             }
@@ -964,8 +957,8 @@ class WallpaperActivity : Activity() {
 
     private fun targetSize(): Pair<Int, Int> {
         val m = resources.displayMetrics
-        val bounds = windowManager.currentWindowMetrics.bounds
-        return max(bounds.width(), m.widthPixels) to max(bounds.height(), m.heightPixels)
+        val metrics = WindowHelper.getScreenMetrics(this)
+        return max(metrics.width, m.widthPixels) to max(metrics.height, m.heightPixels)
     }
 
     /**

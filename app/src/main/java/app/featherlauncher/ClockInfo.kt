@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.Location
 import android.location.LocationManager
+import android.os.Build
 import android.provider.CalendarContract
 import org.json.JSONObject
 import java.util.Locale
@@ -73,15 +74,31 @@ class ClockInfo(private val context: Context) {
         fun ask(providers: List<String>) {
             val provider = providers.firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) } ?: return
             val rest = providers.drop(providers.indexOf(provider) + 1)
-            runCatching {
-                lm.getCurrentLocation(provider, null, context.mainExecutor) { fix ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                runCatching {
+                    Api30LocationHelper.getCurrentLocation(lm, provider, context.mainExecutor) { fix ->
+                        val at = fix?.let { it.latitude.toFloat().toDouble() to it.longitude.toFloat().toDouble() }
+                            ?: return@getCurrentLocation ask(rest)
+                        if (at == prefs.lastPlace) return@getCurrentLocation
+                        prefs.lastPlace = at
+                        named?.invoke()
+                    }
+                }.onFailure { ask(rest) }
+            } else {
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    val fix = lm.getLastKnownLocation(provider)
                     val at = fix?.let { it.latitude.toFloat().toDouble() to it.longitude.toFloat().toDouble() }
-                        ?: return@getCurrentLocation ask(rest)
-                    if (at == prefs.lastPlace) return@getCurrentLocation
-                    prefs.lastPlace = at
-                    named?.invoke()
-                }
-            }.onFailure { ask(rest) }
+                    if (at != null) {
+                        if (at != prefs.lastPlace) {
+                            prefs.lastPlace = at
+                            named?.invoke()
+                        }
+                    } else {
+                        ask(rest)
+                    }
+                }.onFailure { ask(rest) }
+            }
         }
         ask(listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER))
     }
@@ -351,5 +368,17 @@ class ClockInfo(private val context: Context) {
             at("Buenos Aires", -34.6037, -58.3816, "America/Argentina/Buenos_Aires", "Argentina"),
             at("Mexico City", 19.4326, -99.1332, "America/Mexico_City", "Mexico"),
         )
+    }
+}
+
+@android.annotation.TargetApi(android.os.Build.VERSION_CODES.R)
+private object Api30LocationHelper {
+    fun getCurrentLocation(
+        lm: android.location.LocationManager,
+        provider: String,
+        executor: java.util.concurrent.Executor,
+        onLocation: (android.location.Location?) -> Unit,
+    ) {
+        lm.getCurrentLocation(provider, null, executor, onLocation)
     }
 }

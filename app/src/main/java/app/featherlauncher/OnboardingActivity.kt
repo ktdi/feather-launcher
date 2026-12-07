@@ -1,7 +1,6 @@
 package app.featherlauncher
 
 import android.app.Activity
-import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
@@ -15,7 +14,6 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -61,8 +59,7 @@ class OnboardingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        @Suppress("DEPRECATION")
-        window.setDecorFitsSystemWindows(false)
+        WindowHelper.setDecorFitsSystemWindows(window, false)
         prefs = Prefs(this)
         introDone = savedInstanceState?.getBoolean(INTRO_DONE) ?: false
         val dark = when (prefs.themeMode) {
@@ -76,14 +73,11 @@ class OnboardingActivity : Activity() {
         setContentView(root)
         darkBars = dark
         applyBars()
-        root.setOnApplyWindowInsetsListener { _, w ->
-            val bars = w.getInsets(WindowInsets.Type.systemBars())
-            val next = Rect(bars.left, bars.top, bars.right, bars.bottom)
-            if (next != insets) {
-                insets = next
+        WindowHelper.setOnApplyInsets(root) { bars, _ ->
+            if (bars != insets) {
+                insets = bars
                 show(step, animate = false)
             }
-            w
         }
         // The apps load on their own, and the home screen hears of it; the app list preview does too.
         val repo = Launcher.repo(this)
@@ -106,8 +100,7 @@ class OnboardingActivity : Activity() {
      * was set before then when the activity is started afresh (as it is on becoming the home app).
      */
     private fun applyBars() {
-        val light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(if (darkBars) 0 else light, light)
+        WindowHelper.setLightSystemBars(window, !darkBars, !darkBars)
     }
 
     override fun onAttachedToWindow() {
@@ -245,8 +238,7 @@ class OnboardingActivity : Activity() {
     private fun askForHome() {
         saved.edit().putBoolean("asked_home", true).apply()
         runCatching {
-            @Suppress("DEPRECATION")
-            startActivityForResult(getSystemService(RoleManager::class.java).createRequestRoleIntent(RoleManager.ROLE_HOME), 0)
+            Setup.requestHome(this)
         }.onFailure { next() }
     }
 
@@ -372,7 +364,9 @@ class OnboardingActivity : Activity() {
                 !selected -> "Use Feather Keyboard" to {
                     val imm = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
                     val id = imm.enabledInputMethodList.firstOrNull { it.packageName == packageName }?.id
-                    val switched = id != null && LauncherService.running?.softKeyboardController?.switchToInputMethod(id) == true
+                    val switched = id != null && if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        Api30KeyboardHelper.switchToInputMethod(LauncherService.running, id)
+                    } else false
                     if (switched) show(step, animate = false) else imm.showInputMethodPicker()
                 }
                 else -> "Continue" to ::next
@@ -698,7 +692,7 @@ class OnboardingActivity : Activity() {
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginStart = dp(Ui.SPACE_S) })
     }
 
-    private fun isHome() = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
+    private fun isHome() = Setup.isDefaultHome(this)
 
     private fun dp(value: Int) = Ui.dp(this, value)
     private fun dp(value: Float) = value * resources.displayMetrics.density

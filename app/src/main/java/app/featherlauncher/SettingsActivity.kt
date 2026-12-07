@@ -141,8 +141,7 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        @Suppress("DEPRECATION")
-        window.setDecorFitsSystemWindows(false)
+        WindowHelper.setDecorFitsSystemWindows(window, false)
         prefs = Prefs(this)
         repo = Launcher.repo(this)
         // Opened straight to one page (from the clock's menu, say); Back then closes Settings.
@@ -170,18 +169,15 @@ class SettingsActivity : Activity() {
 
         // Newer Android sends Back here instead of as a key press.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { onBack() }
-        root.setOnApplyWindowInsetsListener { _, windowInsets ->
-            val bars = windowInsets.getInsets(WindowInsets.Type.systemBars())
-            val next = Rect(bars.left, bars.top, bars.right, bars.bottom)
-            overlays.imeBottom = windowInsets.getInsets(WindowInsets.Type.ime()).bottom
+        WindowHelper.setOnApplyInsets(root) { bars, imeBottom ->
+            overlays.imeBottom = imeBottom
             // Only a change in the system bars needs a redraw; the keyboard opening must not
             // rebuild the page, or it would close the sheet being typed into.
-            if (next != insets) {
-                insets = next
+            if (bars != insets) {
+                insets = bars
                 overlays.insets = insets
                 build()
             }
-            windowInsets
         }
         // The page is first drawn once the system bars' insets arrive, just before the first frame;
         // building it here too would only be thrown away.
@@ -221,10 +217,8 @@ class SettingsActivity : Activity() {
         val scrollY = scrollTo ?: if (::scroll.isInitialized) scroll.scrollY else 0
         root.removeAllViews()
         root.setBackgroundColor(p.surface)
-        window.insetsController?.setSystemBarsAppearance(
-            if (p.dark) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-        )
+        val light = !p.dark
+        WindowHelper.setLightSystemBars(window, light, light)
 
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val header = if (current == Page.FIND) SettingsSearch(this).header(p) else header(p)

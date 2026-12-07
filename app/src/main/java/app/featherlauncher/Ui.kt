@@ -55,15 +55,10 @@ object Ui {
      */
     fun cursor(field: android.widget.TextView, color: Int) {
         val ctx = field.context
-        field.textCursorDrawable = GradientDrawable().apply {
-            setColor(color)
-            setSize(dp(ctx, 2), 0)
-            cornerRadius = dp(ctx, 1).toFloat()
-        }
         field.highlightColor = (color and 0xFFFFFF) or 0x40000000
-        field.textSelectHandle?.mutate()?.let { it.setTint(color); field.setTextSelectHandle(it) }
-        field.textSelectHandleLeft?.mutate()?.let { it.setTint(color); field.setTextSelectHandleLeft(it) }
-        field.textSelectHandleRight?.mutate()?.let { it.setTint(color); field.setTextSelectHandleRight(it) }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            Api29UiHelper.cursor(field, color, dp(ctx, 2), dp(ctx, 1).toFloat())
+        }
     }
 
     fun rounded(context: Context, color: Int, radiusDp: Int, strokeColor: Int = 0): GradientDrawable =
@@ -160,4 +155,18 @@ fun View.pressScale() = setOnTouchListener { v, event ->
             v.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
     }
     false
+}
+
+@android.annotation.TargetApi(android.os.Build.VERSION_CODES.Q)
+private object Api29UiHelper {
+    fun cursor(field: android.widget.TextView, color: Int, cursorWidth: Int, cornerRadius: Float) {
+        field.textCursorDrawable = android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            setSize(cursorWidth, 0)
+            this.cornerRadius = cornerRadius
+        }
+        field.textSelectHandle?.mutate()?.let { it.setTint(color); field.setTextSelectHandle(it) }
+        field.textSelectHandleLeft?.mutate()?.let { it.setTint(color); field.setTextSelectHandleLeft(it) }
+        field.textSelectHandleRight?.mutate()?.let { it.setTint(color); field.setTextSelectHandleRight(it) }
+    }
 }

@@ -12,6 +12,7 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.KeyEvent
@@ -101,7 +102,9 @@ object KeyActionRunner {
         if (keyboards.size < 2) return Toast.makeText(context, "Only one keyboard is turned on", Toast.LENGTH_SHORT).show()
         val current = android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)
         val next = keyboards[(keyboards.indexOfFirst { it.id == current } + 1) % keyboards.size]
-        val switched = service?.softKeyboardController?.switchToInputMethod(next.id) == true
+        val switched = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Api30KeyboardHelper.switchToInputMethod(service, next.id)
+        } else false
         if (switched) {
             Toast.makeText(context, next.loadLabel(context.packageManager), Toast.LENGTH_SHORT).show()
         } else {

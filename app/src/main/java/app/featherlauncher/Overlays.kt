@@ -84,15 +84,9 @@ class Overlays(private val root: FrameLayout, private val palette: () -> Palette
 
     init {
         // A sheet rides up with the keyboard frame by frame, instead of jumping once it's open.
-        root.setWindowInsetsAnimationCallback(object : android.view.WindowInsetsAnimation.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
-            override fun onProgress(
-                insets: android.view.WindowInsets,
-                running: MutableList<android.view.WindowInsetsAnimation>,
-            ): android.view.WindowInsets {
-                imeBottom = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom
-                return insets
-            }
-        })
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            Api30OverlaysHelper.setInsetsAnimationCallback(root) { imeBottom = it }
+        }
     }
 
     fun dismiss(): Boolean {
@@ -162,20 +156,21 @@ class Overlays(private val root: FrameLayout, private val palette: () -> Palette
         val margin = dp(Ui.SPACE_M)
         val gap = dp(Ui.SPACE_S)
         // Narrower on a screen too small for the usual width (a keypad phone at a large display size).
-        val width = minOf(dp(244), root.width - 2 * margin)
+        val width = minOf(dp(244), maxOf(dp(120), root.width - 2 * margin))
         card.measure(
             View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(root.height - insets.top - insets.bottom - 2 * margin, View.MeasureSpec.AT_MOST),
         )
         val height = card.measuredHeight
-        val x = (anchor.centerX() - width / 2).coerceIn(margin, root.width - width - margin)
+        val maxX = maxOf(margin, root.width - width - margin)
+        val x = (anchor.centerX() - width / 2).coerceIn(margin, maxX)
         val above = anchor.top - gap - height
         val y = if (above >= insets.top + margin) above else (anchor.bottom + gap).coerceAtMost(root.height - insets.bottom - height - margin)
         card.layoutParams = FrameLayout.LayoutParams(width, height).apply {
             leftMargin = x
             topMargin = y.coerceAtLeast(insets.top + margin)
         }
-        card.pivotX = (anchor.centerX() - x).toFloat().coerceIn(0f, width.toFloat())
+        card.pivotX = (anchor.centerX() - x).toFloat().coerceIn(0f, maxOf(0f, width.toFloat()))
         card.pivotY = if (y == above) height.toFloat() else 0f
         card.scaleX = 0.9f
         card.scaleY = 0.9f
@@ -477,5 +472,20 @@ class Overlays(private val root: FrameLayout, private val palette: () -> Palette
         private const val MENU_ROW_HEIGHT = 48
         private const val MENU_ROW_INSET = 12
         private const val MENU_ICON_BOX = 28
+    }
+}
+
+@android.annotation.TargetApi(android.os.Build.VERSION_CODES.R)
+private object Api30OverlaysHelper {
+    fun setInsetsAnimationCallback(view: View, onImeBottom: (Int) -> Unit) {
+        view.setWindowInsetsAnimationCallback(object : android.view.WindowInsetsAnimation.Callback(DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+            override fun onProgress(
+                insets: android.view.WindowInsets,
+                running: MutableList<android.view.WindowInsetsAnimation>,
+            ): android.view.WindowInsets {
+                onImeBottom(insets.getInsets(android.view.WindowInsets.Type.ime()).bottom)
+                return insets
+            }
+        })
     }
 }

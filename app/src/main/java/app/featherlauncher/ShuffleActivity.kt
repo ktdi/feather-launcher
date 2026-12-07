@@ -96,26 +96,19 @@ class ShuffleActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        @Suppress("DEPRECATION")
-        window.setDecorFitsSystemWindows(false)
+        WindowHelper.setDecorFitsSystemWindows(window, false)
         prefs = Prefs(this)
         palette = Palette.from(this, prefs.colorStyle, prefs.themeMode, prefs.accentColor)
         root = FrameLayout(this).apply { setBackgroundColor(palette.surface) }
         overlays = Overlays(root) { palette }
         setContentView(root)
-        window.insetsController?.setSystemBarsAppearance(
-            if (palette.dark) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
-            WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS,
-        )
-        root.setOnApplyWindowInsetsListener { _, windowInsets ->
-            val bars = windowInsets.getInsets(WindowInsets.Type.systemBars())
-            val next = Rect(bars.left, bars.top, bars.right, bars.bottom)
-            if (next != insets) {
-                insets = next
+        WindowHelper.setLightSystemBars(window, !palette.dark, false)
+        WindowHelper.setOnApplyInsets(root) { bars, _ ->
+            if (bars != insets) {
+                insets = bars
                 overlays.insets = insets
                 build()
             }
-            windowInsets
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         root.viewTreeObserver.addOnScrollChangedListener { loadNearby() }
@@ -445,7 +438,7 @@ class ShuffleActivity : Activity() {
             }
             val key = a.cover.toString() + "@album"
             thumbs.get(key)?.let(picture::setImageBitmap) ?: unloaded.add(picture to {
-                runCatching { contentResolver.loadThumbnail(a.cover, Size(dp(ALBUM), dp(ALBUM)), null) }.getOrNull()?.also { thumbs.put(key, it) }
+                MediaThumbnailHelper.loadThumbnail(contentResolver, a.cover, dp(ALBUM))?.also { thumbs.put(key, it) }
             })
             addView(picture, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             if (on) addView(tick(true), FrameLayout.LayoutParams(dp(28), dp(28), Gravity.BOTTOM or Gravity.END).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) })
@@ -927,7 +920,7 @@ class ShuffleActivity : Activity() {
      * access. Android 11 and 12 get it from a system update; phones without it use the file picker.
      */
     private fun systemPicker(): Intent =
-        if (SdkExtensions.getExtensionVersion(Build.VERSION_CODES.R) >= 2) {
+        if (PickerHelper.hasPhotoPicker()) {
             Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*").putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit())
         } else {
             Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
@@ -972,9 +965,8 @@ class ShuffleActivity : Activity() {
 
     // region Thumbnails
 
-    private fun albumThumb(uri: Uri): Bitmap? = runCatching {
-        contentResolver.loadThumbnail(uri, Size(dp(TILE), dp(TILE)), null)
-    }.getOrNull()
+    private fun albumThumb(uri: Uri): Bitmap? =
+        MediaThumbnailHelper.loadThumbnail(contentResolver, uri, dp(TILE))
 
     private fun fileThumb(file: File): Bitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

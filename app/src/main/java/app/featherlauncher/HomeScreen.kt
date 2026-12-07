@@ -2043,7 +2043,8 @@ class HomeScreen(
             // A pill, as are the buttons inside it.
             background = Ui.rounded(activity, p.surface, Ui.RADIUS_PILL)
             elevation = dp(8).toFloat()
-            val pad = dp(TOOLBAR_PADDING)
+            val compact = activity.resources.displayMetrics.widthPixels < dp(360)
+            val pad = dp(if (compact) 4 else TOOLBAR_PADDING)
             setPadding(pad, pad, pad, pad)
             actions.forEachIndexed { i, action ->
                 val color = if (action.danger) p.danger else p.text
@@ -2051,11 +2052,11 @@ class HomeScreen(
                     text = action.label
                     gravity = Gravity.CENTER_VERTICAL
                     style(TextStyle.Label, color)
-                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14f)
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (compact) 12f else 14f)
                     setCompoundDrawablesRelativeWithIntrinsicBounds(action.icon, 0, 0, 0)
-                    compoundDrawablePadding = dp(8)
+                    compoundDrawablePadding = dp(if (compact) 4 else 8)
                     compoundDrawableTintList = android.content.res.ColorStateList.valueOf(color)
-                    setPadding(dp(14), 0, dp(16), 0)
+                    setPadding(dp(if (compact) 8 else 14), 0, dp(if (compact) 10 else 16), 0)
                     background = Ui.rounded(activity, if (action.danger) p.dangerSurface else p.surfaceHigh, Ui.RADIUS_PILL)
                     foreground = Ui.pressable(activity, Ui.RADIUS_PILL)
                     isFocusable = true
@@ -2063,8 +2064,8 @@ class HomeScreen(
                         finishResize()
                         action.action()
                     }
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply {
-                    if (i > 0) marginStart = dp(TOOLBAR_PADDING)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(if (compact) 36 else 40)).apply {
+                    if (i > 0) marginStart = dp(if (compact) 4 else TOOLBAR_PADDING)
                 })
             }
             alpha = 0f
@@ -2128,6 +2129,17 @@ class HomeScreen(
         fun placeToolbar() {
             val bar = toolbar ?: return
             bar.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            val maxW = (root.width - 2 * dp(8)).toFloat()
+            if (bar.measuredWidth > maxW && bar.measuredWidth > 0) {
+                val scale = maxW / bar.measuredWidth
+                bar.scaleX = scale
+                bar.scaleY = scale
+                bar.pivotX = bar.measuredWidth / 2f
+                bar.pivotY = bar.measuredHeight / 2f
+            } else {
+                bar.scaleX = 1f
+                bar.scaleY = 1f
+            }
             val b = bounds()
             val gap = dp(12)
             val above = b.top - gap - bar.measuredHeight
@@ -2135,9 +2147,15 @@ class HomeScreen(
             val y = when {
                 above > rectInRoot(pages).top -> above
                 below + bar.measuredHeight < rectInRoot(dock).top - gap -> below
-                else -> b.bottom - gap - bar.measuredHeight
+                else -> (b.bottom - gap - bar.measuredHeight).coerceAtLeast(rectInRoot(pages).top.toFloat())
             }
-            val x = (b.centerX() - bar.measuredWidth / 2f).coerceIn(dp(12).toFloat(), (root.width - bar.measuredWidth - dp(12)).toFloat())
+            val minX = dp(8).toFloat()
+            val maxX = root.width - bar.measuredWidth - minX
+            val x = if (maxX >= minX) {
+                (b.centerX() - bar.measuredWidth / 2f).coerceIn(minX, maxX)
+            } else {
+                (root.width - bar.measuredWidth) / 2f
+            }
             bar.x = x
             bar.y = y
             bar.animate().alpha(1f).setDuration(140).start()
@@ -2170,8 +2188,10 @@ class HomeScreen(
 
         /** With the keypad: right and down make it bigger by a cell, left and up smaller. */
         fun step(dw: Int, dh: Int) {
-            val w = (item.w + dw).coerceIn(min.first, Workspace.COLS - item.x)
-            val h = (item.h + dh).coerceIn(min.second, minOf(maxRows, Workspace.ROWS - item.y))
+            val maxW = maxOf(min.first, Workspace.COLS - item.x)
+            val maxH = maxOf(min.second, minOf(maxRows, Workspace.ROWS - item.y))
+            val w = (item.w + dw).coerceIn(min.first, maxW)
+            val h = (item.h + dh).coerceIn(min.second, maxH)
             setSpan(item.x, item.y, w, h)
         }
 
@@ -2185,10 +2205,27 @@ class HomeScreen(
             var w = item.w
             var h = item.h
             when (handle) {
-                0 -> { val right = x + w; x = gx.coerceIn(0, right - min.first); w = right - x }
-                1 -> { val bottom = y + h; y = gy.coerceIn(maxOf(0, bottom - maxRows), bottom - min.second); h = bottom - y }
-                2 -> w = (gx - x).coerceIn(min.first, Workspace.COLS - x)
-                3 -> h = (gy - y).coerceIn(min.second, minOf(maxRows, Workspace.ROWS - y))
+                0 -> {
+                    val right = x + w
+                    val maxX = maxOf(0, right - min.first)
+                    x = gx.coerceIn(0, maxX)
+                    w = right - x
+                }
+                1 -> {
+                    val bottom = y + h
+                    val minY = maxOf(0, bottom - maxRows)
+                    val maxY = maxOf(minY, bottom - min.second)
+                    y = gy.coerceIn(minY, maxY)
+                    h = bottom - y
+                }
+                2 -> {
+                    val maxW = maxOf(min.first, Workspace.COLS - x)
+                    w = (gx - x).coerceIn(min.first, maxW)
+                }
+                3 -> {
+                    val maxH = maxOf(min.second, minOf(maxRows, Workspace.ROWS - y))
+                    h = (gy - y).coerceIn(min.second, maxH)
+                }
             }
             setSpan(x, y, w, h)
         }
